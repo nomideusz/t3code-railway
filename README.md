@@ -11,7 +11,7 @@ One service, one volume. The pinned `t3` server (v0.1.15, checksum-verified at b
 - **Locked by default, with T3's own auth.** Every API call, WebSocket and terminal needs a T3 session, and a device only gets one by pairing with a one-time link. Nothing is open to whoever finds the URL. The mobile apps, the desktop app and app.t3.codes connect through this same lock. A basic-auth gateway in front would have blocked them.
 - **A pairing page instead of digging through logs.** Open `https://<your-domain>/railway-pair` and sign in with the generated `T3_SETUP_PASSWORD`. The page mints a one-time pairing link that lasts 15 minutes, with a QR code for the phone app. The one-time admin token `t3 serve` prints at boot is redacted from the logs.
 - **T3 Code 0.1 (Orchestrator V2), the first stable release.** Agents can hand work to child agents on any provider (`delegate_task`: Claude plans, Codex implements), fork threads, and queue messages on the server. Interrupted threads continue after a redeploy.
-- **Agents preinstalled and pinned:** Claude Code 2.1.341, Codex 0.177.1 and OpenCode 2.5.1, next to `git`, `gh`, Node 22, Python 3 + `uv`, `build-essential`, `ripgrep`, `jq` and `tmux`.
+- **Agents preinstalled and pinned:** Claude Code 2.1.351, Codex 0.177.4 and OpenCode 2.5.1, next to `git`, `gh`, Node 22, Python 3 + `uv`, `build-essential`, `ripgrep`, `jq` and `tmux`.
 - **A normal user with sudo.** Agents run as user `t3`, so Claude Code's full-access mode works (it refuses that mode as root). Passwordless `sudo` is there for `apt-get`.
 - **Everything persists.** `/home/t3` is the volume: agent logins (`~/.claude`, `~/.codex`), T3 state and threads (`~/.t3`), repos in `~/workspace`, dotfiles.
 

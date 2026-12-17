@@ -6,9 +6,9 @@ FROM ubuntu:26.04
 ARG T3_VERSION=0.1.15
 ARG T3_SHA256=ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4
 # upgrade: npm @anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.341
+ARG CLAUDE_CODE_VERSION=2.1.351
 # upgrade: npm @openai/codex
-ARG CODEX_VERSION=0.177.1
+ARG CODEX_VERSION=0.177.4
 # OpenCode 2 (@opencode/cli); T3 gives OpenCode 1.x only limited support.
 # upgrade: npm @opencode/cli
 ARG OPENCODE_VERSION=2.5.1
