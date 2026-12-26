@@ -5,9 +5,12 @@ set -e
 # From 0.1.11 the T3 server alone peaks at about 450 MB while starting, so under 1 GB
 # (Railway's Free plan allows 0.5 GB) the kernel kills it every few seconds and the logs
 # never say why. Say it on the page instead, and keep the healthcheck up.
+# A Railway replica runs as a container, where the cgroup holds the limit, or as a small VM that
+# boots with about half its limit and may have no cgroup file (measured 2026-11-29).
 lim=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
-if [ "$lim" != max ] && [ "$lim" -lt 900000000 ] 2>/dev/null; then
-  mb=$((lim / 1048576))
+mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo)
+if [[ $lim =~ ^[0-9]+$ ]] && ((lim / 1048576 <= mb * 3)); then mb=$((lim / 1048576)); else mb=$((mb * 2)); fi
+if ((mb < 900 && mb > 0)); then
   echo "T3 Code needs 1 GB of memory and this service has ${mb} MB: serving a notice page instead. Raise the memory limit to 1 GB or more, then redeploy."
   unset T3_SETUP_PASSWORD
   exec setpriv --reuid=1000 --regid=1000 --init-groups env PORT="${PORT:-8080}" MB="$mb" node -e '
@@ -25,6 +28,10 @@ mkdir -p "$H/workspace"
 [ "$(stat -c %u "$H")" = 1000 ] && [ "$(stat -c %u "$H/workspace")" = 1000 ] || chown -R t3:t3 "$H"
 
 as_t3() { setpriv --reuid=1000 --regid=1000 --init-groups env HOME="$H" USER=t3 LOGNAME=t3 SHELL=/bin/bash "$@"; }
+
+# Chrome's sandbox needs unprivileged user namespaces, which Railway's containers refuse. Without
+# this, T3's preview browser doesn't start; the container is the sandbox then.
+as_t3 unshare -Ur true 2>/dev/null || export T3CODE_SERVER_BROWSER_SANDBOX=0
 
 # Codex 0.168+ copies itself (~420 MB) into ~/.codex/packages on first start, which takes
 # about 1 GB of memory and gets it killed on a 0.5 GB service. Off unless the config says otherwise.
@@ -57,6 +64,7 @@ server {
   }
 }
 CFG
+rm -f /etc/nginx/sites-enabled/default  # here, because Railway brings back files a later image layer deletes
 nginx
 
 as_t3 node /opt/railway-pair.mjs &

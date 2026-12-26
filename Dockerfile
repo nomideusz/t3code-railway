@@ -1,17 +1,17 @@
 FROM ubuntu:26.04
 
 # Bump here. T3: version + sha256 of t3-<v>-linux-x64.tar.gz from the release's SHA256SUMS.
-# `# upgrade:` lines tell dispatched.zaur.app where to look for newer releases.
+# `# upgrade:` lines tell dispatcher.zaur.app where to look for newer releases.
 # upgrade: github pingdotgg/t3code
-ARG T3_VERSION=0.1.15
-ARG T3_SHA256=ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4
+ARG T3_VERSION=0.1.18
+ARG T3_SHA256=f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2
 # upgrade: npm @anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.351
+ARG CLAUDE_CODE_VERSION=2.1.358
 # upgrade: npm @openai/codex
-ARG CODEX_VERSION=0.177.4
+ARG CODEX_VERSION=0.180.0
 # OpenCode 2 (@opencode/cli); T3 gives OpenCode 1.x only limited support.
 # upgrade: npm @opencode/cli
-ARG OPENCODE_VERSION=2.5.1
+ARG OPENCODE_VERSION=2.6.7
 
 # Global npm installs go to /opt/npm, owned by the t3 user, so T3's "Update" button for
 # Claude/Codex works without root (until the next redeploy restores the pinned versions).
@@ -19,11 +19,15 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 PORT=8080 \
     NPM_CONFIG_PREFIX=/opt/npm PATH=/opt/npm/bin:$PATH \
     OPENCODE_DISABLE_AUTOUPDATE=1 DISABLE_AUTOUPDATER=1
 
-# Toolbox the agents work with: git, gh, Node 22, Python 3 + uv, build tools, ripgrep.
+# Toolbox the agents work with: git, gh, Node 22, Python 3 + uv, build tools, ripgrep. The last
+# lines are the libraries and fonts of T3's preview browser (what `t3 browser setup` installs).
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl wget gnupg git openssh-client nginx-light sudo tmux \
       vim nano less htop ripgrep fd-find jq unzip zip tree procps locales qrencode tini \
       python3 python3-pip python3-venv build-essential libatomic1 \
+      libnss3 libglib2.0-0t64 libatk1.0-0t64 libatk-bridge2.0-0t64 libatspi2.0-0t64 libdbus-1-3 libx11-6 libxcb1 \
+      libxcomposite1 libxdamage1 libxext6 libxfixes3 libxrandr2 libxkbcommon0 libgbm1 libasound2t64 libexpat1 \
+      fontconfig fonts-liberation fonts-noto-core fonts-noto-color-emoji \
   && curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
        -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
@@ -34,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
        "@opencode/cli@${OPENCODE_VERSION}" \
   && npm cache clean --force && claude --version && codex --version && opencode --version \
-  && curl -fsSL -o /tmp/t3.tgz "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-x64.tar.gz" \
+  && curl -fsSL --retry 10 --retry-delay 10 --retry-all-errors -o /tmp/t3.tgz "https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-x64.tar.gz" \
   && echo "${T3_SHA256}  /tmp/t3.tgz" | sha256sum -c - \
   && mkdir -p /opt/t3 && tar xzf /tmp/t3.tgz -C /opt/t3 --strip-components=1 && rm /tmp/t3.tgz \
   && ln -s /opt/t3/t3 /usr/local/bin/t3 && t3 --version \
@@ -47,14 +51,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && userdel -r ubuntu \
   && useradd -m -u 1000 -s /bin/bash t3 \
   && chown -R t3:t3 /opt/npm \
-  && echo 't3 ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/t3 && chmod 440 /etc/sudoers.d/t3 \
+  && printf '%s\n' 'Defaults env_keep += "DEBIAN_FRONTEND"' 't3 ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/t3 && chmod 440 /etc/sudoers.d/t3 \
   && echo 'export PATH="$HOME/.local/bin:/opt/npm/bin:$PATH"' > /etc/profile.d/local-bin.sh \
-  && apt-get clean && rm -rf /var/lib/apt/lists/*
+  # Running the agents as root leaves folders in /tmp that the t3 user can't write to. Must be in
+  # this step: Railway brings back files that a later layer deletes.
+  && apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /tmp/.[!.]*
 
 COPY railway-pair.mjs /opt/railway-pair.mjs
 COPY entrypoint.sh /entrypoint.sh
 COPY drop-file-cache /usr/local/bin/drop-file-cache
 COPY --chmod=0755 codex-no-daemon /usr/local/bin/codex-no-daemon
+COPY --chmod=0755 systemd-inhibit /usr/local/bin/systemd-inhibit
 
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/tini", "--", "/entrypoint.sh"]

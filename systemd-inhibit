@@ -1,0 +1,5 @@
+#!/bin/sh
+# T3 Code keeps a PC awake with this while an agent works, and logs a long error without it.
+# A container doesn't sleep: skip the options and run the command.
+while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
+exec "$@"
